@@ -397,9 +397,13 @@ function updateFiltersAndHeader() {
 
   const nameSel = document.getElementById('nameFilter');
   const prevName = nameSel.value;
-  const names = db.map(p => p.name);
-  nameSel.innerHTML = '<option value="">所有命主</option>' + names.map(n => `<option value="${n}">${n}</option>`).join('');
-  nameSel.value = prevName;
+  const names = [...new Set(
+  (db || [])
+    .map(p => (p?.name ?? '').toString().trim())
+    .filter(n => n && n.toLowerCase() !== 'undefined' && n.toLowerCase() !== 'null')
+)];
+nameSel.innerHTML = '<option value="">所有命主</option>' + names.map(n => `<option value="${n}">${n}</option>`).join('');
+nameSel.value = prevName;
 }
 
 function renderNotes() {
