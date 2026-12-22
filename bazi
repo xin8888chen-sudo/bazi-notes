@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>八字命理筆記與命盤資料庫</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC / Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#F7F4EF',
+            surface: '#FFFFFF',
+            surfaceAlt: '#FCFBF9',
+            border: '#E5DDD2',
+            textMain: '#3B342C',
+            textSub: '#786D5F',
+            accent: '#8C7762',
+            accentDark: '#73604D',
+            sage: '#6E7B6E',
+            sageLight: '#E8EDE8',
+            oat: '#EDE6DB',
+            danger: '#9A5B52',
+            dangerLight: '#F6ECEA'
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '"Inter"', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 2px 10px rgba(59, 52, 44, 0.04)',
+            card: '0 4px 16px rgba(59, 52, 44, 0.06)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F7F4EF;
+      color: #3B342C;
+      font-family: "Noto Sans TC", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* 柔和捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F7F4EF;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D5CBBF;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8C7762;
+    }
+    /* Modal 進場動畫 */
+    .modal-enter {
+      animation: fadeIn 0.18s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-surface border-b border-border sticky top-0 z-30 shadow-soft">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-xl sm:text-2xl font-bold tracking-wide text-textMain">八字命理筆記與命盤資料庫</h1>
+            <span id="notesCountBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-oat text-textMain border border-border">
+              筆記 0 筆
+            </span>
+            <span id="casesCountBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage border border-sage/20">
+              命盤 0 筆
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-textSub mt-1">空白起始 · 支援自由匯入 JSON 筆記與命盤案例</p>
+        </div>
+
+        <!-- 分頁切換 -->
+        <nav class="flex items-center bg-bg p-1 rounded-xl border border-border self-start md:self-auto w-full md:w-auto overflow-x-auto">
+          <button data-tab="search" class="tab-btn flex-1 md:flex-none whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-surface text-textMain shadow-soft">
+            筆記檢索
+          </button>
+          <button data-tab="matrix" class="tab-btn flex-1 md:flex-none whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors text-textSub hover:text-textMain">
+            10×12 覆蓋矩陣
+          </button>
+          <button data-tab="cases" class="tab-btn flex-1 md:flex-none whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors text-textSub hover:text-textMain">
+            命盤案例庫
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- Toast 通知 -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl bg-textMain text-surface text-sm shadow-card transition-all"></div>
+
+    <!-- ==================== TAB 1: 筆記檢索 ==================== -->
+    <section id="tab-search" class="space-y-5">
+      <!-- 工具列 -->
+      <div class="bg-surface rounded-xl border border-border p-4 shadow-soft space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnAddNote" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors shadow-soft">
+              <span>＋ 新增筆記</span>
+            </button>
+            <button onclick="openImportModal('notes')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight hover:bg-sage/20 text-sage border border-sage/30 text-sm font-medium transition-colors">
+              <span>匯入筆記 JSON</span>
+            </button>
+            <button id="btnExportNotesJson" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surfaceAlt hover:bg-oat text-textMain border border-border text-sm font-medium transition-colors">
+              <span>匯出筆記 JSON</span>
+            </button>
+            <button id="btnExportCsv" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surfaceAlt hover:bg-oat text-textMain border border-border text-sm font-medium transition-colors">
+              <span>匯出 CSV</span>
+            </button>
+            <button id="btnClearAllNotes" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceAlt hover:bg-dangerLight text-danger border border-border text-sm font-medium transition-colors">
+              <span>清空筆記</span>
+            </button>
+          </div>
+          <span id="filteredCountText" class="text-xs text-textSub">顯示 0 / 0 筆</span>
+        </div>
+
+        <!-- 關鍵字搜尋 -->
+        <div class="relative">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="輸入關鍵字即時搜尋（例：婚姻、繼承、合夥、正財、墓...）"
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg border border-border text-sm text-textMain placeholder-textSub/70 focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+          />
+          <svg class="w-4 h-4 text-textSub absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+          </svg>
+        </div>
+
+        <!-- 篩選下拉選單 -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <select id="filterCategory" class="px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+            <option value="">類別：全部</option>
+            <option value="十神×長生">十神×長生</option>
+            <option value="特定柱位">特定柱位</option>
+            <option value="雙十神組合">雙十神組合</option>
+            <option value="刑沖合害">刑沖合害</option>
+            <option value="用神調候">用神調候</option>
+            <option value="流年大運">流年大運</option>
+            <option value="理財建議">理財建議</option>
+          </select>
+
+          <select id="filterTenGod" class="px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+            <option value="">十神：全部</option>
+            <option value="比肩">比肩</option>
+            <option value="劫財">劫財</option>
+            <option value="食神">食神</option>
+            <option value="傷官">傷官</option>
+            <option value="偏財">偏財</option>
+            <option value="正財">正財</option>
+            <option value="七殺">七殺</option>
+            <option value="正官">正官</option>
+            <option value="偏印">偏印</option>
+            <option value="正印">正印</option>
+          </select>
+
+          <select id="filterStage" class="px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+            <option value="">十二長生：全部</option>
+            <option value="長生">長生</option>
+            <option value="沐浴">沐浴</option>
+            <option value="冠帶">冠帶</option>
+            <option value="臨官">臨官</option>
+            <option value="帝旺">帝旺</option>
+            <option value="衰">衰</option>
+            <option value="病">病</option>
+            <option value="死">死</option>
+            <option value="墓">墓</option>
+            <option value="絕">絕</option>
+            <option value="胎">胎</option>
+            <option value="養">養</option>
+          </select>
+
+          <select id="filterPillar" class="px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+            <option value="">柱位：全部</option>
+            <option value="年柱(根)">年柱(根)</option>
+            <option value="月柱(苗)">月柱(苗)</option>
+            <option value="日柱(花)">日柱(花)</option>
+            <option value="時柱(果)">時柱(果)</option>
+          </select>
+
+          <select id="filterGender" class="px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+            <option value="">性別：全部</option>
+            <option value="通用">通用</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+
+          <button id="btnClearFilters" class="px-3 py-2 rounded-xl bg-bg hover:bg-oat border border-border text-sm text-textSub hover:text-textMain transition-colors">
+            清除篩選
+          </button>
+        </div>
+      </div>
+
+      <!-- 筆記卡片網格 -->
+      <div id="notesList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- 筆記空白狀態 -->
+      <div id="notesEmptyState" class="hidden bg-surface rounded-xl border border-border p-10 text-center space-y-3 shadow-soft">
+        <p id="notesEmptyText" class="text-textSub text-sm">目前尚無任何筆記資料。您可以直接匯入既有的 JSON 檔案，或手動新增第一筆筆記。</p>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button onclick="openImportModal('notes')" class="px-4 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors">
+            匯入筆記 JSON
+          </button>
+          <button onclick="openAddNoteModal()" class="px-4 py-2 rounded-xl bg-surfaceAlt hover:bg-oat text-textMain border border-border text-sm font-medium transition-colors">
+            手動新增筆記
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 10×12 覆蓋矩陣 ==================== -->
+    <section id="tab-matrix" class="hidden space-y-5">
+      <div class="bg-surface rounded-xl border border-border p-4 sm:p-5 shadow-soft">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-textMain">十神 × 十二長生 覆蓋率矩陣</h2>
+            <p class="text-xs text-textSub mt-0.5">點擊已有資料的格子，可自動跳轉至「筆記檢索」並篩選對應組合；空白格子為尚缺條目。</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded bg-sageLight border border-sage/30 inline-block"></span>已有資料
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded bg-bg border border-border inline-block"></span>尚缺
+            </span>
+          </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="mb-4 p-3 rounded-xl bg-surfaceAlt border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span id="matrixSummaryText" class="text-sm font-medium text-textMain">目前覆蓋：0 / 120 格 (0%)</span>
+          <div class="w-full sm:w-64 h-2.5 bg-oat rounded-full overflow-hidden">
+            <div id="matrixProgressBar" class="h-full bg-sage rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table id="matrixTable" class="w-full border-collapse text-center text-xs sm:text-sm min-w-[760px]">
+            <!-- 由 JS 動態產生 -->
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 命盤案例庫 ==================== -->
+    <section id="tab-cases" class="hidden space-y-5">
+      <!-- 命盤工具列 -->
+      <div class="bg-surface rounded-xl border border-border p-4 shadow-soft space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnAddCase" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors shadow-soft">
+              <span>＋ 新增命盤</span>
+            </button>
+            <button onclick="openImportModal('cases')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight hover:bg-sage/20 text-sage border border-sage/30 text-sm font-medium transition-colors">
+              <span>匯入命盤 JSON</span>
+            </button>
+            <button id="btnExportCasesJson" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surfaceAlt hover:bg-oat text-textMain border border-border text-sm font-medium transition-colors">
+              <span>匯出命盤 JSON</span>
+            </button>
+            <button id="btnClearAllCases" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceAlt hover:bg-dangerLight text-danger border border-border text-sm font-medium transition-colors">
+              <span>清空全部命盤</span>
+            </button>
+          </div>
+          <span id="filteredCasesCountText" class="text-xs text-textSub">顯示 0 / 0 筆</span>
+        </div>
+
+        <!-- 命主搜尋 -->
+        <div class="relative">
+          <input
+            id="caseSearchInput"
+            type="text"
+            placeholder="搜尋命主姓名、日主、生肖或干支（例：癸水、乙未、龍...）"
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg border border-border text-sm text-textMain placeholder-textSub/70 focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+          />
+          <svg class="w-4 h-4 text-textSub absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- 命盤卡片網格 -->
+      <div id="casesGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+      <!-- 命盤空白狀態 -->
+      <div id="casesEmptyState" class="hidden bg-surface rounded-xl border border-border p-10 text-center space-y-3 shadow-soft">
+        <p id="casesEmptyText" class="text-textSub text-sm">目前尚無任何命盤案例。網站預設不內建任何個人資料，請點擊下方按鈕匯入您的 JSON 檔或手動新增。</p>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button onclick="openImportModal('cases')" class="px-4 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors">
+            匯入命盤 JSON
+          </button>
+          <button onclick="openAddCaseModal()" class="px-4 py-2 rounded-xl bg-surfaceAlt hover:bg-oat text-textMain border border-border text-sm font-medium transition-colors">
+            手動新增命盤
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="border-t border-border bg-surfaceAlt py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-textSub">
+      <span>八字命理筆記與命盤資料庫 · 所有資料僅存於您的本機瀏覽器（localStorage）</span>
+      <span>建議定期使用「匯出 JSON」保留個人備份</span>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: 新增 / 編輯筆記 ==================== -->
+  <div id="noteModal" class="fixed inset-0 z-50 hidden bg-textMain/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-surface rounded-xl border border-border w-full max-w-2xl shadow-card modal-enter max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <h3 id="noteModalTitle" class="text-base font-bold text-textMain">新增筆記</h3>
+        <button onclick="closeNoteModal()" class="text-textSub hover:text-textMain text-xl leading-none px-1">&times;</button>
+      </div>
+      <form id="noteForm" class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="noteId" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">類別 *</label>
+            <select id="formCategory" required class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+              <option value="十神×長生">十神×長生</option>
+              <option value="特定柱位">特定柱位</option>
+              <option value="雙十神組合">雙十神組合</option>
+              <option value="刑沖合害">刑沖合害</option>
+              <option value="用神調候">用神調候</option>
+              <option value="流年大運">流年大運</option>
+              <option value="理財建議">理財建議</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">主體 / 標題 *</label>
+            <input id="formTarget" type="text" required placeholder="例：正財(衰)、年柱(比肩)、丑未沖" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">次要條件 / 備註</label>
+            <input id="formSubTarget" type="text" placeholder="例：財運欠佳、無刑沖為條件（可留白）" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">對應性別 *</label>
+            <select id="formGender" required class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+              <option value="通用">通用</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">十神標籤（逗號分隔）</label>
+            <input id="formTenGods" type="text" placeholder="例：正財,七殺" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">十二長生</label>
+            <select id="formStage" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+              <option value="">無</option>
+              <option value="長生">長生</option>
+              <option value="沐浴">沐浴</option>
+              <option value="冠帶">冠帶</option>
+              <option value="臨官">臨官</option>
+              <option value="帝旺">帝旺</option>
+              <option value="衰">衰</option>
+              <option value="病">病</option>
+              <option value="死">死</option>
+              <option value="墓">墓</option>
+              <option value="絕">絕</option>
+              <option value="胎">胎</option>
+              <option value="養">養</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">柱位</label>
+            <select id="formPillar" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+              <option value="">無</option>
+              <option value="年柱(根)">年柱(根)</option>
+              <option value="月柱(苗)">月柱(苗)</option>
+              <option value="日柱(花)">日柱(花)</option>
+              <option value="時柱(果)">時柱(果)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-textSub mb-1">斷語內容 *</label>
+          <textarea id="formContent" rows="5" required placeholder="請輸入完整斷語解析內容..." class="w-full px-3 py-2.5 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain leading-relaxed focus:outline-none focus:border-accent"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <button type="button" onclick="closeNoteModal()" class="px-4 py-2 rounded-xl bg-bg hover:bg-oat text-textSub text-sm font-medium transition-colors">
+            取消
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors">
+            儲存筆記
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 新增 / 編輯命盤 ==================== -->
+  <div id="caseModal" class="fixed inset-0 z-50 hidden bg-textMain/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-surface rounded-xl border border-border w-full max-w-2xl shadow-card modal-enter max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <h3 id="caseModalTitle" class="text-base font-bold text-textMain">新增命盤案例</h3>
+        <button onclick="closeCaseModal()" class="text-textSub hover:text-textMain text-xl leading-none px-1">&times;</button>
+      </div>
+      <form id="caseForm" class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="caseIndex" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">姓名 / 代號 *</label>
+            <input id="caseName" type="text" required placeholder="例：王小明" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">性別 *</label>
+            <select id="caseGender" required class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent">
+              <option value="女">女</option>
+              <option value="男">男</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">生肖</label>
+            <input id="caseZodiac" type="text" placeholder="例：蛇、龍" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">日主</label>
+            <input id="caseDayMaster" type="text" placeholder="例：癸水、甲木" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">農曆生日</label>
+            <input id="caseBirthLunar" type="text" placeholder="例：民國88年5月10日" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-textSub mb-1">國曆生日</label>
+            <input id="caseBirthSolar" type="text" placeholder="例：6月23日" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-sm text-textMain focus:outline-none focus:border-accent" />
+          </div>
+        </div>
+
+        <div class="border-t border-border pt-3">
+          <p class="text-xs font-medium text-textSub mb-2">四柱資料（果/時柱、花/日柱、苗/月柱、根/年柱）</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <!-- 時柱 -->
+            <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+              <div class="text-xs font-bold text-textMain text-center">果 / 時柱</div>
+              <input id="p0SB" type="text" placeholder="干支 (例:癸亥)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p0TG" type="text" placeholder="十神 (例:比肩)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p0ST" type="text" placeholder="長生 (例:帝旺)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+            </div>
+            <!-- 日柱 -->
+            <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+              <div class="text-xs font-bold text-textMain text-center">花 / 日柱</div>
+              <input id="p1SB" type="text" placeholder="干支 (例:癸卯)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p1TG" type="text" value="日主" placeholder="十神" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p1ST" type="text" placeholder="長生 (例:長生)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+            </div>
+            <!-- 月柱 -->
+            <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+              <div class="text-xs font-bold text-textMain text-center">苗 / 月柱</div>
+              <input id="p2SB" type="text" placeholder="干支 (例:乙未)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p2TG" type="text" placeholder="十神 (例:食神)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p2ST" type="text" placeholder="長生 (例:墓)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+            </div>
+            <!-- 年柱 -->
+            <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+              <div class="text-xs font-bold text-textMain text-center">根 / 年柱</div>
+              <input id="p3SB" type="text" placeholder="干支 (例:丙戌)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p3TG" type="text" placeholder="十神 (例:正財)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+              <input id="p3ST" type="text" placeholder="長生 (例:衰)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border text-xs text-center focus:outline-none focus:border-accent" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <button type="button" onclick="closeCaseModal()" class="px-4 py-2 rounded-xl bg-bg hover:bg-oat text-textSub text-sm font-medium transition-colors">
+            取消
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors">
+            儲存命盤
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 通用匯入 JSON ==================== -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden bg-textMain/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-surface rounded-xl border border-border w-full max-w-xl shadow-card modal-enter flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <h3 class="text-base font-bold text-textMain">匯入 JSON 資料</h3>
+        <button onclick="closeImportModal()" class="text-textSub hover:text-textMain text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- 選擇匯入類型 -->
+        <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+          <label class="block text-xs font-medium text-textSub">1. 選擇匯入資料類型</label>
+          <div class="flex flex-wrap gap-4 text-sm">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importType" value="cases" class="accent-[#8C7762]" />
+              <span class="font-medium text-textMain">命盤案例 JSON</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importType" value="notes" checked class="accent-[#8C7762]" />
+              <span class="font-medium text-textMain">筆記資料庫 JSON</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 選擇匯入模式 -->
+        <div class="p-3 rounded-xl bg-surfaceAlt border border-border space-y-2">
+          <label class="block text-xs font-medium text-textSub">2. 選擇匯入模式</label>
+          <div class="flex flex-col sm:flex-row gap-3 text-sm">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="merge" checked class="accent-[#8C7762]" />
+              <span>合併新增（自動去重）</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="overwrite" class="accent-[#8C7762]" />
+              <span class="text-danger">覆蓋全部現有資料</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-textSub mb-1">方式一：上傳 .json 檔案</label>
+          <input id="importFileInput" type="file" accept=".json,application/json" class="w-full text-xs text-textSub file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-border file:bg-surfaceAlt file:text-textMain hover:file:bg-oat cursor-pointer" />
+        </div>
+
+        <div>
+          <label id="importHintLabel" class="block text-xs font-medium text-textSub mb-1">方式二：直接貼上 JSON 陣列內容</label>
+          <textarea id="importTextArea" rows="6" class="w-full px-3 py-2 rounded-xl bg-surfaceAlt border border-border text-xs font-mono text-textMain focus:outline-none focus:border-accent"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <button type="button" onclick="closeImportModal()" class="px-4 py-2 rounded-xl bg-bg hover:bg-oat text-textSub text-sm font-medium transition-colors">
+            取消
+          </button>
+          <button type="button" id="btnConfirmImport" class="px-5 py-2 rounded-xl bg-accent hover:bg-accentDark text-surface text-sm font-medium transition-colors">
+            開始匯入
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 通用確認刪除 / 清空 ==================== -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-textMain/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-surface rounded-xl border border-border w-full max-w-sm shadow-card modal-enter p-5 space-y-4">
+      <h3 id="confirmModalTitle" class="text-base font-bold text-textMain">確認操作</h3>
+      <p id="confirmModalText" class="text-sm text-textSub">確定要執行此操作嗎？刪除後將無法復原。</p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="btnCancelConfirm" class="px-4 py-2 rounded-xl bg-bg hover:bg-oat text-textSub text-sm font-medium">取消</button>
+        <button id="btnExecuteConfirm" class="px-4 py-2 rounded-xl bg-danger hover:opacity-90 text-surface text-sm font-medium">確定刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Constants
+    const NOTES_STORAGE_KEY = 'bazi_clean_notes_v1';
+    const CASES_STORAGE_KEY = 'bazi_clean_cases_v1';
+    const TEN_GODS = ['比肩', '劫財', '食神', '傷官', '偏財', '正財', '七殺', '正官', '偏印', '正印'];
+    const LIFE_STAGES = ['長生', '沐浴', '冠帶', '臨官', '帝旺', '衰', '病', '死', '墓', '絕', '胎', '養'];
+
+    // 【完全空白起始】不包含任何預設個人資料
+    let notes = [];
+    let caseCharts = [];
+    let pendingConfirmAction = null;
+
+    // 載入 localStorage
+    function loadAllData() {
+      try {
+        const savedNotes = localStorage.getItem(NOTES_STORAGE_KEY);
+        notes = savedNotes ? JSON.parse(savedNotes) : [];
+        if (!Array.isArray(notes)) notes = [];
+      } catch (e) {
+        notes = [];
+      }
+
+      try {
+        const savedCases = localStorage.getItem(CASES_STORAGE_KEY);
+        caseCharts = savedCases ? JSON.parse(savedCases) : [];
+        if (!Array.isArray(caseCharts)) caseCharts = [];
+      } catch (e) {
+        caseCharts = [];
+      }
+      updateBadges();
+    }
+
+    function saveNotes() {
+      localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
+      updateBadges();
+    }
+
+    function saveCases() {
+      localStorage.setItem(CASES_STORAGE_KEY, JSON.stringify(caseCharts));
+      updateBadges();
+    }
+
+    function updateBadges() {
+      document.getElementById('notesCountBadge').textContent = `筆記 ${notes.length} 筆`;
+      document.getElementById('casesCountBadge').textContent = `命盤 ${caseCharts.length} 筆`;
+    }
+
+    // Toast 通知
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 通用確認 Modal
+    const confirmModal = document.getElementById('confirmModal');
+    function openConfirmModal(title, text, action) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalText').textContent = text;
+      pendingConfirmAction = action;
+      confirmModal.classList.remove('hidden');
+    }
+    document.getElementById('btnCancelConfirm').addEventListener('click', () => {
+      pendingConfirmAction = null;
+      confirmModal.classList.add('hidden');
+    });
+    document.getElementById('btnExecuteConfirm').addEventListener('click', () => {
+      if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+      pendingConfirmAction = null;
+      confirmModal.classList.add('hidden');
+    });
+
+    // 分頁切換
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-surface', active);
+        btn.classList.toggle('text-textMain', active);
+        btn.classList.toggle('shadow-soft', active);
+        btn.classList.toggle('text-textSub', !active);
+      });
+      document.getElementById('tab-search').classList.toggle('hidden', tabName !== 'search');
+      document.getElementById('tab-matrix').classList.toggle('hidden', tabName !== 'matrix');
+      document.getElementById('tab-cases').classList.toggle('hidden', tabName !== 'cases');
+
+      if (tabName === 'matrix') renderMatrix();
+      if (tabName === 'cases') renderCases();
+      if (tabName === 'search') renderNotes();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // ==================== 筆記檢索邏輯 ====================
+    function getFilteredNotes() {
+      const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+      const cat = document.getElementById('filterCategory').value;
+      const god = document.getElementById('filterTenGod').value;
+      const stg = document.getElementById('filterStage').value;
+      const pil = document.getElementById('filterPillar').value;
+      const gen = document.getElementById('filterGender').value;
+
+      return notes.filter(n => {
+        if (cat && n.category !== cat) return false;
+        if (god && !(n.ten_gods || []).includes(god)) return false;
+        if (stg && n.stage !== stg) return false;
+        if (pil && n.pillar !== pil) return false;
+        if (gen && n.gender !== gen) return false;
+        if (kw) {
+          const hay = [
+            n.category, n.target, n.sub_target, n.content,
+            n.stage, n.pillar, n.gender, ...(n.ten_gods || [])
+          ].join(' ').toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderNotes() {
+      const listEl = document.getElementById('notesList');
+      const emptyEl = document.getElementById('notesEmptyState');
+      const emptyText = document.getElementById('notesEmptyText');
+      const filtered = getFilteredNotes();
+
+      document.getElementById('filteredCountText').textContent = `顯示 ${filtered.length} / ${notes.length} 筆`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        emptyText.textContent = notes.length === 0
+          ? '目前尚無任何筆記資料。您可以點擊下方按鈕匯入既有的 JSON 檔案，或手動新增第一筆筆記。'
+          : '找不到符合篩選條件的筆記，試著調整關鍵字或清除篩選。';
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      listEl.innerHTML = filtered.map(n => {
+        const godBadges = (n.ten_gods || []).map(g =>
+          `<span class="px-2 py-0.5 rounded-md text-xs bg-bg border border-border text-textSub">${escapeHtml(g)}</span>`
+        ).join('');
+        const stageBadge = n.stage
+          ? `<span class="px-2 py-0.5 rounded-md text-xs bg-sageLight text-sage font-medium border border-sage/20">${escapeHtml(n.stage)}</span>`
+          : '';
+        const pillarBadge = n.pillar
+          ? `<span class="px-2 py-0.5 rounded-md text-xs bg-oat text-textMain border border-border">${escapeHtml(n.pillar)}</span>`
+          : '';
+
+        return `
+          <article class="bg-surface rounded-xl border border-border p-4 sm:p-5 shadow-soft flex flex-col justify-between hover:shadow-card transition-shadow">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-oat text-accentDark border border-border">${escapeHtml(n.category)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-xs bg-bg text-textSub border border-border">${escapeHtml(n.gender)}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="openEditNoteModal('${escapeHtml(n.id)}')" class="px-2.5 py-1 rounded-lg text-xs text-textSub hover:text-textMain hover:bg-bg border border-transparent hover:border-border transition-colors">
+                    編輯
+                  </button>
+                  <button onclick="confirmDeleteNote('${escapeHtml(n.id)}')" class="px-2.5 py-1 rounded-lg text-xs text-danger hover:bg-dangerLight border border-transparent transition-colors">
+                    刪除
+                  </button>
+                </div>
+              </div>
+
+              <h3 class="text-base font-bold text-textMain">${escapeHtml(n.target)}</h3>
+              ${n.sub_target ? `<p class="text-xs text-accent mt-0.5">${escapeHtml(n.sub_target)}</p>` : ''}
+
+              <p class="text-sm text-textMain/90 leading-relaxed mt-3 whitespace-pre-line">${escapeHtml(n.content)}</p>
+            </div>
+
+            ${(godBadges || stageBadge || pillarBadge) ? `
+              <div class="flex flex-wrap items-center gap-1.5 mt-4 pt-3 border-t border-border/60">
+                ${pillarBadge}${stageBadge}${godBadges}
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    ['searchInput', 'filterCategory', 'filterTenGod', 'filterStage', 'filterPillar', 'filterGender'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderNotes);
+      document.getElementById(id).addEventListener('change', renderNotes);
+    });
+
+    document.getElementById('btnClearFilters').addEventListener('click', () => {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('filterCategory').value = '';
+      document.getElementById('filterTenGod').value = '';
+      document.getElementById('filterStage').value = '';
+      document.getElementById('filterPillar').value = '';
+      document.getElementById('filterGender').value = '';
+      renderNotes();
+    });
+
+    // 新增 / 編輯筆記 Modal
+    const noteModal = document.getElementById('noteModal');
+    const noteForm = document.getElementById('noteForm');
+
+    window.openAddNoteModal = function() {
+      document.getElementById('noteModalTitle').textContent = '新增筆記';
+      noteForm.reset();
+      document.getElementById('noteId').value = '';
+      noteModal.classList.remove('hidden');
+    };
+
+    window.openEditNoteModal = function(id) {
+      const target = notes.find(n => n.id === id);
+      if (!target) return;
+      document.getElementById('noteModalTitle').textContent = '編輯筆記';
+      document.getElementById('noteId').value = target.id;
+      document.getElementById('formCategory').value = target.category || '十神×長生';
+      document.getElementById('formTarget').value = target.target || '';
+      document.getElementById('formSubTarget').value = target.sub_target || '';
+      document.getElementById('formGender').value = target.gender || '通用';
+      document.getElementById('formTenGods').value = (target.ten_gods || []).join(', ');
+      document.getElementById('formStage').value = target.stage || '';
+      document.getElementById('formPillar').value = target.pillar || '';
+      document.getElementById('formContent').value = target.content || '';
+      noteModal.classList.remove('hidden');
+    };
+
+    window.closeNoteModal = function() {
+      noteModal.classList.add('hidden');
+    };
+
+    document.getElementById('btnAddNote').addEventListener('click', openAddNoteModal);
+
+    noteForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('noteId').value;
+      const tenGodsRaw = document.getElementById('formTenGods').value
+        .split(/[,，、\s]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const payload = {
+        id: id || `n_${Date.now()}`,
+        category: document.getElementById('formCategory').value,
+        target: document.getElementById('formTarget').value.trim(),
+        sub_target: document.getElementById('formSubTarget').value.trim(),
+        gender: document.getElementById('formGender').value,
+        ten_gods: tenGodsRaw,
+        stage: document.getElementById('formStage').value,
+        pillar: document.getElementById('formPillar').value,
+        content: document.getElementById('formContent').value.trim()
+      };
+
+      if (id) {
+        const idx = notes.findIndex(n => n.id === id);
+        if (idx !== -1) notes[idx] = payload;
+        showToast('已更新筆記');
+      } else {
+        notes.unshift(payload);
+        showToast('已新增筆記');
+      }
+      saveNotes();
+      closeNoteModal();
+      renderNotes();
+    });
+
+    window.confirmDeleteNote = function(id) {
+      const target = notes.find(n => n.id === id);
+      if (!target) return;
+      openConfirmModal('確認刪除筆記', `確定要刪除「${target.target}」這筆筆記嗎？`, () => {
+        notes = notes.filter(n => n.id !== id);
+        saveNotes();
+        renderNotes();
+        showToast('已刪除筆記');
+      });
+    };
+
+    document.getElementById('btnClearAllNotes').addEventListener('click', () => {
+      if (notes.length === 0) return showToast('目前沒有可清空的筆記');
+      openConfirmModal('清空全部筆記', `確定要清空目前全部 ${notes.length} 筆筆記嗎？此操作無法復原。`, () => {
+        notes = [];
+        saveNotes();
+        renderNotes();
+        showToast('已清空全部筆記');
+      });
+    });
+
+    // ==================== 10×12 覆蓋矩陣 ====================
+    function renderMatrix() {
+      const table = document.getElementById('matrixTable');
+      let filledCount = 0;
+
+      const headerRow = `
+        <thead>
+          <tr>
+            <th class="p-2.5 border border-border bg-oat text-textMain font-semibold sticky left-0 z-10">十神 \\ 長生</th>
+            ${LIFE_STAGES.map(s => `<th class="p-2 border border-border bg-surfaceAlt text-textMain font-medium">${s}</th>`).join('')}
+          </tr>
+        </thead>
+      `;
+
+      const bodyRows = TEN_GODS.map(god => {
+        const cells = LIFE_STAGES.map(stage => {
+          const count = notes.filter(n => n.stage === stage && (n.ten_gods || []).includes(god)).length;
+          if (count > 0) {
+            filledCount++;
+            return `
+              <td class="p-1.5 border border-border">
+                <button
+                  onclick="jumpToFilter('${god}', '${stage}')"
+                  class="w-full py-2 rounded-lg bg-sageLight hover:bg-sage/25 text-sage font-semibold border border-sage/25 transition-colors cursor-pointer"
+                  title="查看 ${god} × ${stage}（共 ${count} 筆）"
+                >
+                  ${count}
+                </button>
+              </td>
+            `;
+          }
+          return `<td class="p-1.5 border border-border bg-bg/50 text-textSub/35 text-xs">—</td>`;
+        }).join('');
+
+        return `
+          <tr>
+            <th class="p-2.5 border border-border bg-surfaceAlt text-textMain font-semibold sticky left-0 z-10">${god}</th>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+
+      table.innerHTML = `${headerRow}<tbody>${bodyRows}</tbody>`;
+      const pct = Math.round((filledCount / 120) * 100);
+      document.getElementById('matrixSummaryText').textContent = `目前覆蓋：${filledCount} / 120 格 (${pct}%)`;
+      document.getElementById('matrixProgressBar').style.width = `${pct}%`;
+    }
+
+    window.jumpToFilter = function(god, stage) {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('filterCategory').value = '';
+      document.getElementById('filterPillar').value = '';
+      document.getElementById('filterGender').value = '';
+      document.getElementById('filterTenGod').value = god;
+      document.getElementById('filterStage').value = stage;
+      switchTab('search');
+    };
+
+    // ==================== 命盤案例庫邏輯 ====================
+    function renderCases() {
+      const grid = document.getElementById('casesGrid');
+      const emptyEl = document.getElementById('casesEmptyState');
+      const emptyText = document.getElementById('casesEmptyText');
+      const kw = document.getElementById('caseSearchInput').value.trim().toLowerCase();
+
+      const filtered = caseCharts.map((c, idx) => ({ c, idx })).filter(({ c }) => {
+        if (!kw) return true;
+        const pillarsText = (c.pillars || []).map(p => `${p.stemBranch} ${p.tenGod} ${p.stage}`).join(' ');
+        const hay = `${c.name} ${c.gender} ${c.zodiac} ${c.dayMaster} ${c.birthLunar} ${c.birthSolar} ${pillarsText}`.toLowerCase();
+        return hay.includes(kw);
+      });
+
+      document.getElementById('filteredCasesCountText').textContent = `顯示 ${filtered.length} / ${caseCharts.length} 筆`;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        emptyText.textContent = caseCharts.length === 0
+          ? '目前尚無任何命盤案例。網站預設不內建任何個人資料，請點擊下方按鈕匯入您的 JSON 檔或手動新增。'
+          : '找不到符合搜尋條件的命盤案例。';
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      grid.innerHTML = filtered.map(({ c, idx }) => `
+        <article class="bg-surface rounded-xl border border-border p-4 sm:p-5 shadow-soft space-y-4 hover:shadow-card transition-shadow">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-lg font-bold text-textMain">${escapeHtml(c.name)}</h3>
+                <span class="px-2 py-0.5 rounded-full text-xs bg-oat text-textMain border border-border">${escapeHtml(c.gender || '未填')}</span>
+                ${c.zodiac ? `<span class="px-2 py-0.5 rounded-full text-xs bg-bg text-textSub border border-border">屬${escapeHtml(c.zodiac)}</span>` : ''}
+                ${c.dayMaster ? `<span class="px-2 py-0.5 rounded-full text-xs bg-sageLight text-sage font-medium border border-sage/20">日主 ${escapeHtml(c.dayMaster)}</span>` : ''}
+              </div>
+              <p class="text-xs text-textSub mt-1.5">
+                農曆：${escapeHtml(c.birthLunar || '—')} ／ 國曆：${escapeHtml(c.birthSolar || '—')}
+              </p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openEditCaseModal(${idx})" class="px-2.5 py-1 rounded-lg text-xs text-textSub hover:text-textMain hover:bg-bg border border-transparent hover:border-border transition-colors">
+                編輯
+              </button>
+              <button onclick="confirmDeleteCase(${idx})" class="px-2.5 py-1 rounded-lg text-xs text-danger hover:bg-dangerLight border border-transparent transition-colors">
+                刪除
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2 text-center">
+            ${(c.pillars || []).map(p => `
+              <div class="rounded-xl bg-surfaceAlt border border-border p-2.5 flex flex-col items-center gap-1">
+                <span class="text-[11px] text-textSub">${escapeHtml(p.label)}</span>
+                <span class="text-base sm:text-lg font-bold text-textMain tracking-widest">${escapeHtml(p.stemBranch || '—')}</span>
+                <span class="text-xs px-1.5 py-0.5 rounded bg-oat text-accentDark">${escapeHtml(p.tenGod || '—')}</span>
+                <span class="text-[11px] text-sage font-medium">${escapeHtml(p.stage || '—')}</span>
+              </div>
+            `).join('')}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    document.getElementById('caseSearchInput').addEventListener('input', renderCases);
+
+    // 新增 / 編輯命盤 Modal
+    const caseModal = document.getElementById('caseModal');
+    const caseForm = document.getElementById('caseForm');
+
+    window.openAddCaseModal = function() {
+      document.getElementById('caseModalTitle').textContent = '新增命盤案例';
+      caseForm.reset();
+      document.getElementById('caseIndex').value = '';
+      document.getElementById('p1TG').value = '日主';
+      caseModal.classList.remove('hidden');
+    };
+
+    window.openEditCaseModal = function(idx) {
+      const c = caseCharts[idx];
+      if (!c) return;
+      document.getElementById('caseModalTitle').textContent = '編輯命盤案例';
+      document.getElementById('caseIndex').value = idx;
+      document.getElementById('caseName').value = c.name || '';
+      document.getElementById('caseGender').value = c.gender || '女';
+      document.getElementById('caseZodiac').value = c.zodiac || '';
+      document.getElementById('caseDayMaster').value = c.dayMaster || '';
+      document.getElementById('caseBirthLunar').value = c.birthLunar || '';
+      document.getElementById('caseBirthSolar').value = c.birthSolar || '';
+
+      const p = c.pillars || [];
+      [0, 1, 2, 3].forEach(i => {
+        document.getElementById(`p${i}SB`).value = (p[i] && p[i].stemBranch) || '';
+        document.getElementById(`p${i}TG`).value = (p[i] && p[i].tenGod) || (i === 1 ? '日主' : '');
+        document.getElementById(`p${i}ST`).value = (p[i] && p[i].stage) || '';
+      });
+      caseModal.classList.remove('hidden');
+    };
+
+    window.closeCaseModal = function() {
+      caseModal.classList.add('hidden');
+    };
+
+    document.getElementById('btnAddCase').addEventListener('click', openAddCaseModal);
+
+    caseForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const idxRaw = document.getElementById('caseIndex').value;
+      const labels = ['果 / 時柱', '花 / 日柱', '苗 / 月柱', '根 / 年柱'];
+      const payload = {
+        name: document.getElementById('caseName').value.trim(),
+        gender: document.getElementById('caseGender').value,
+        zodiac: document.getElementById('caseZodiac').value.trim(),
+        dayMaster: document.getElementById('caseDayMaster').value.trim(),
+        birthLunar: document.getElementById('caseBirthLunar').value.trim(),
+        birthSolar: document.getElementById('caseBirthSolar').value.trim(),
+        pillars: labels.map((label, i) => ({
+          label,
+          stemBranch: document.getElementById(`p${i}SB`).value.trim(),
+          tenGod: document.getElementById(`p${i}TG`).value.trim(),
+          stage: document.getElementById(`p${i}ST`).value.trim()
+        }))
+      };
+
+      if (idxRaw !== '') {
+        caseCharts[Number(idxRaw)] = payload;
+        showToast('已更新命盤');
+      } else {
+        caseCharts.unshift(payload);
+        showToast('已新增命盤');
+      }
+      saveCases();
+      closeCaseModal();
+      renderCases();
+    });
+
+    window.confirmDeleteCase = function(idx) {
+      const c = caseCharts[idx];
+      if (!c) return;
+      openConfirmModal('確認刪除命盤', `確定要刪除「${c.name}」的命盤案例嗎？`, () => {
+        caseCharts.splice(idx, 1);
+        saveCases();
+        renderCases();
+        showToast('已刪除命盤');
+      });
+    };
+
+    document.getElementById('btnClearAllCases').addEventListener('click', () => {
+      if (caseCharts.length === 0) return showToast('目前沒有可清空的命盤');
+      openConfirmModal('清空全部命盤', `確定要清空目前全部 ${caseCharts.length} 筆命盤嗎？此操作無法復原。`, () => {
+        caseCharts = [];
+        saveCases();
+        renderCases();
+        showToast('已清空全部命盤');
+      });
+    });
+
+    // ==================== 匯出功能 ====================
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btnExportNotesJson').addEventListener('click', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(JSON.stringify(notes, null, 2), `八字筆記備份_${today}.json`, 'application/json;charset=utf-8');
+      showToast('已匯出筆記 JSON');
+    });
+
+    document.getElementById('btnExportCasesJson').addEventListener('click', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(JSON.stringify(caseCharts, null, 2), `八字命盤案例備份_${today}.json`, 'application/json;charset=utf-8');
+      showToast('已匯出命盤案例 JSON');
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const headers = ['id', '類別', '主體', '次要條件', '性別', '十神', '十二長生', '柱位', '斷語內容'];
+      const escCsv = val => `"${String(val || '').replace(/"/g, '""')}"`;
+      const rows = notes.map(n => [
+        n.id, n.category, n.target, n.sub_target, n.gender,
+        (n.ten_gods || []).join('/'), n.stage, n.pillar, n.content
+      ].map(escCsv).join(','));
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(csvContent, `八字命理筆記_${today}.csv`, 'text/csv;charset=utf-8;');
+      showToast('已匯出 CSV（支援 Excel 開啟）');
+    });
+
+    // ==================== 通用 JSON 匯入 Modal ====================
+    const importModal = document.getElementById('importModal');
+    const importTextArea = document.getElementById('importTextArea');
+
+    function updateImportPlaceholder() {
+      const type = document.querySelector('input[name="importType"]:checked').value;
+      if (type === 'cases') {
+        importTextArea.placeholder = '[{"name":"範例","gender":"女","zodiac":"蛇","dayMaster":"癸水","birthLunar":"...","birthSolar":"...","pillars":[{"label":"果 / 時柱","stemBranch":"癸亥","tenGod":"比肩","stage":"帝旺"}]}]';
+      } else {
+        importTextArea.placeholder = '[{"category":"十神×長生","target":"正財(衰)","sub_target":"","gender":"通用","ten_gods":["正財"],"stage":"衰","pillar":"","content":"..."}]';
+      }
+    }
+
+    document.querySelectorAll('input[name="importType"]').forEach(radio => {
+      radio.addEventListener('change', updateImportPlaceholder);
+    });
+
+    window.openImportModal = function(defaultType = 'notes') {
+      const radio = document.querySelector(`input[name="importType"][value="${defaultType}"]`);
+      if (radio) radio.checked = true;
+      document.getElementById('importFileInput').value = '';
+      importTextArea.value = '';
+      updateImportPlaceholder();
+      importModal.classList.remove('hidden');
+    };
+
+    window.closeImportModal = function() {
+      importModal.classList.add('hidden');
+    };
+
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        importTextArea.value = reader.result;
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('btnConfirmImport').addEventListener('click', () => {
+      const raw = importTextArea.value.trim();
+      if (!raw) {
+        showToast('請先上傳檔案或貼上 JSON 內容');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error('JSON 必須為陣列格式');
+        const type = document.querySelector('input[name="importType"]:checked').value;
+        const mode = document.querySelector('input[name="importMode"]:checked').value;
+
+        if (type === 'notes') {
+          const normalized = parsed.map((item, idx) => ({
+            id: item.id || `imp_${Date.now()}_${idx}`,
+            category: item.category || '十神×長生',
+            target: item.target || '未命名條目',
+            sub_target: item.sub_target || '',
+            gender: item.gender || '通用',
+            ten_gods: Array.isArray(item.ten_gods) ? item.ten_gods : [],
+            stage: item.stage || '',
+            pillar: item.pillar || '',
+            content: item.content || ''
+          }));
+
+          if (mode === 'overwrite') {
+            notes = normalized;
+            showToast(`已覆蓋匯入 ${normalized.length} 筆筆記`);
+          } else {
+            const existingKeys = new Set(notes.map(n => `${n.category}|${n.target}|${(n.content || '').slice(0, 20)}`));
+            let added = 0;
+            normalized.forEach(item => {
+              const key = `${item.category}|${item.target}|${(item.content || '').slice(0, 20)}`;
+              if (!existingKeys.has(key)) {
+                notes.unshift(item);
+                existingKeys.add(key);
+                added++;
+              }
+            });
+            showToast(`筆記合併完成，新增 ${added} 筆（略過重複 ${normalized.length - added} 筆）`);
+          }
+          saveNotes();
+          renderNotes();
+          switchTab('search');
+        } else {
+          // 匯入命盤案例
+          const normalizedCases = parsed.map(c => ({
+            name: c.name || '未命名',
+            gender: c.gender || '女',
+            zodiac: c.zodiac || '',
+            dayMaster: c.dayMaster || '',
+            birthLunar: c.birthLunar || '',
+            birthSolar: c.birthSolar || '',
+            pillars: Array.isArray(c.pillars) ? c.pillars : []
+          }));
+
+          if (mode === 'overwrite') {
+            caseCharts = normalizedCases;
+            showToast(`已覆蓋匯入 ${normalizedCases.length} 筆命盤`);
+          } else {
+            const existingKeys = new Set(caseCharts.map(c => `${c.name}|${c.birthLunar}|${c.birthSolar}`));
+            let added = 0;
+            normalizedCases.forEach(item => {
+              const key = `${item.name}|${item.birthLunar}|${item.birthSolar}`;
+              if (!existingKeys.has(key)) {
+                caseCharts.unshift(item);
+                existingKeys.add(key);
+                added++;
+              }
+            });
+            showToast(`命盤合併完成，新增 ${added} 筆（略過重複 ${normalizedCases.length - added} 筆）`);
+          }
+          saveCases();
+          renderCases();
+          switchTab('cases');
+        }
+
+        closeImportModal();
+      } catch (err) {
+        showToast('JSON 格式錯誤，請確認為有效的陣列格式');
+      }
+    });
+
+    // 初始化
+    loadAllData();
+    renderNotes();
+  </script>
+</body>
+</html>
